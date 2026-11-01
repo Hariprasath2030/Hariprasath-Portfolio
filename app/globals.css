@@ -512,7 +512,8 @@ textarea:focus-visible {
 
 .portrait-frame {
   position: relative;
-  min-height: 410px;
+  width: min(100%, 400px);
+  aspect-ratio: 1;
   overflow: hidden;
   border: 1px solid var(--line);
   background: #141414;
@@ -528,7 +529,7 @@ textarea:focus-visible {
 
 .portrait-image {
   object-fit: cover;
-  filter: grayscale(1) contrast(1.04);
+  filter: none;
   transition: transform 700ms ease;
 }
 
@@ -863,7 +864,7 @@ textarea:focus-visible {
 
 .project-image {
   object-fit: cover;
-  filter: grayscale(0.9) contrast(1.03);
+  filter: none;
   transition: transform 500ms ease, filter 500ms ease;
 }
 
@@ -1199,10 +1200,6 @@ textarea:focus-visible {
     gap: 36px;
   }
 
-  .portrait-frame {
-    min-height: 480px;
-  }
-
   .experience-item {
     grid-template-columns: 1fr;
     gap: 10px;
@@ -1278,10 +1275,6 @@ textarea:focus-visible {
 
   .hero-foot > span:last-child {
     display: none;
-  }
-
-  .portrait-frame {
-    min-height: 390px;
   }
 
   .stat {
