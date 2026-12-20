@@ -8,7 +8,7 @@ import Projects from "./components/sections/Projects";
 import Skills from "./components/sections/Skills";
 import SiteHeader from "./components/SiteHeader";
 import { getPortfolioContent } from "../lib/portfolio-content";
-import { isContentStoreConfigured } from "../lib/supabase/service";
+import { isContentStoreConfigured } from "../lib/neon";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;

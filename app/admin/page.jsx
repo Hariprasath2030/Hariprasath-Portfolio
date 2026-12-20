@@ -13,9 +13,8 @@ function AdminSetupNotice() {
         <p className="admin-eyebrow">ADMIN SETUP REQUIRED</p>
         <h1>Connect the portfolio services</h1>
         <p className="admin-auth-description">
-          Add the Supabase project URL, anon key, service-role key, and owner email,
-          the one-time admin setup token, and the AWS S3 bucket settings. Then apply
-          the SQL schema and seed the starter content.
+          Add Neon database and object storage settings, set the owner email, password,
+          and session secret, then apply the SQL schema and seed the starter content.
         </p>
         <Link className="button button-primary admin-submit" href="/admin/login">Continue to admin sign in</Link>
         <Link className="admin-back-link" href="/">Back to portfolio</Link>

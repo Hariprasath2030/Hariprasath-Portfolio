@@ -37,7 +37,7 @@ export default [
     },
   },
   {
-    files: ['app/api/**/*.js', 'lib/**/*.js', 'middleware.js', 'scripts/**/*.mjs'],
+    files: ['app/api/**/*.js', 'lib/**/*.js', 'scripts/**/*.mjs'],
     languageOptions: {
       globals: globals.node,
     },

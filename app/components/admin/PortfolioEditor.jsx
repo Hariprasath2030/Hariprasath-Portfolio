@@ -68,6 +68,12 @@ function isImageField(name) {
   return /(?:image|portrait|avatar|cover|photo)url/i.test(name);
 }
 
+function uploadAcceptFor(name) {
+  if (/(?:file|resume|document)url/i.test(name)) return "application/pdf";
+  if (isImageField(name)) return "image/jpeg,image/png,image/webp,image/gif";
+  return null;
+}
+
 function FieldEditor({ name, value, path, onChange, onDelete, onUpload, uploadPath }) {
   const label = humanize(name);
   const currentUploadPath = JSON.stringify(path);
@@ -127,6 +133,7 @@ function FieldEditor({ name, value, path, onChange, onDelete, onUpload, uploadPa
 
   const controlId = `field-${path.join("-").replace(/[^a-zA-Z0-9-]/g, "-")}`;
   const fieldIsLong = typeof value === "string" && (value.length > 95 || /description|paragraph|note|text/i.test(name));
+  const uploadAccept = uploadAcceptFor(name);
 
   return (
     <div className="editor-field">
@@ -153,13 +160,17 @@ function FieldEditor({ name, value, path, onChange, onDelete, onUpload, uploadPa
           onChange={(event) => onChange(path, typeof value === "number" ? Number(event.target.value) : event.target.value)}
         />
       )}
-      {isImageField(name) ? (
+      {uploadAccept ? (
         <label className={`image-upload-button${uploadPath === currentUploadPath ? " uploading" : ""}`}>
           <ImagePlus size={15} aria-hidden="true" />
-          {uploadPath === currentUploadPath ? "Uploading…" : "Upload image to S3"}
+          {uploadPath === currentUploadPath
+            ? "Uploading…"
+            : uploadAccept === "application/pdf"
+              ? "Upload PDF to Neon storage"
+              : "Upload image to Neon storage"}
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept={uploadAccept}
             disabled={Boolean(uploadPath)}
             onChange={(event) => {
               const file = event.target.files?.[0];
@@ -221,8 +232,9 @@ export default function PortfolioEditor({ email }) {
   }
 
   async function upload(file, path) {
-    if (file.size > 4 * 1024 * 1024) {
-      setError("Images must be 4 MB or smaller.");
+    const isPdf = file.type === "application/pdf";
+    if (file.size > (isPdf ? 10 : 4) * 1024 * 1024) {
+      setError(isPdf ? "PDF documents must be 10 MB or smaller." : "Images must be 4 MB or smaller.");
       return;
     }
     setUploadPath(JSON.stringify(path));
@@ -236,7 +248,7 @@ export default function PortfolioEditor({ email }) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Image upload failed.");
       update(path, result.url);
-      setNotice("Image uploaded to S3. Save changes to publish the URL.");
+      setNotice(`${isPdf ? "PDF" : "Image"} uploaded. Save changes to publish the link.`);
     } catch (uploadError) {
       setError(uploadError.message);
     } finally {
@@ -318,7 +330,7 @@ export default function PortfolioEditor({ email }) {
             <div>
               <p className="admin-eyebrow">EDIT LIVE CONTENT</p>
               <h1>{humanize(activeSection)}</h1>
-              <p>Every field here updates the portfolio content stored in Supabase.</p>
+              <p>Every field here updates portfolio content stored in Neon.</p>
             </div>
             <button className="button button-primary admin-save-button" type="button" onClick={save} disabled={!dirty || saving || loading || !content}>
               {saving ? "Saving…" : dirty ? "Save changes" : "Saved"}
@@ -338,7 +350,7 @@ export default function PortfolioEditor({ email }) {
           {!loading && error && !content ? (
             <div className="admin-empty-state">
               <h2>Content database is not ready</h2>
-              <p>Apply <code>supabase/schema.sql</code>, add the Supabase and S3 environment settings, and run <code>npm run seed:portfolio</code>.</p>
+              <p>Apply <code>neon/schema.sql</code>, add the Neon database and object storage settings, and run <code>npm run seed:portfolio</code>.</p>
             </div>
           ) : null}
           {!loading && content ? (

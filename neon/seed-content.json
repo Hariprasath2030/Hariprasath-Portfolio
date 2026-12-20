@@ -1,6 +1,12 @@
 {
   "_assetFiles": {
     "settings.portraitUrl": "src/assets/port.jpg",
+    "settings.resumeUrl": "public/HARIPRASATH_R.pdf",
+    "about.links.0.href": "public/HARIPRASATH_R.pdf",
+    "certifications.items.0.fileUrl": "public/certificates/Spring.pdf",
+    "certifications.items.1.fileUrl": "public/certificates/Mern.pdf",
+    "certifications.items.2.fileUrl": "public/certificates/Cognify.pdf",
+    "certifications.items.3.fileUrl": "public/certificates/Devops.pdf",
     "projects.items.0.imageUrl": "src/assets/medivox.png",
     "projects.items.1.imageUrl": "src/assets/smart-retail.png",
     "projects.items.2.imageUrl": "src/assets/budgetbloom.png",

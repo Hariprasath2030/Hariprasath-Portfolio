@@ -1,18 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { getAdminSession } from "../../../../lib/admin-auth";
+import { createObjectReference, uploadObject } from "../../../../lib/object-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 const imageTypes = new Map([
   ["image/jpeg", "jpg"],
   ["image/png", "png"],
   ["image/webp", "webp"],
   ["image/gif", "gif"],
 ]);
+const fileTypes = new Map([["application/pdf", "pdf"]]);
 
 export async function POST(request) {
   const session = await getAdminSession();
@@ -23,13 +25,14 @@ export async function POST(request) {
     return NextResponse.json({ error: "Not authorized." }, { status: 401 });
   }
 
-  const region = process.env.AWS_REGION;
-  const bucket = process.env.AWS_S3_BUCKET;
-  const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
-
-  if (!region || !bucket || !accessKeyId || !secretAccessKey) {
-    return NextResponse.json({ error: "S3 image storage is not configured." }, { status: 503 });
+  if (
+    !process.env.NEON_STORAGE_ENDPOINT ||
+    !process.env.NEON_STORAGE_BUCKET ||
+    !process.env.NEON_STORAGE_REGION ||
+    !process.env.NEON_STORAGE_ACCESS_KEY_ID ||
+    !process.env.NEON_STORAGE_SECRET_ACCESS_KEY
+  ) {
+    return NextResponse.json({ error: "Neon object storage is not configured." }, { status: 503 });
   }
 
   let form;
@@ -43,43 +46,35 @@ export async function POST(request) {
   if (!file || typeof file.arrayBuffer !== "function") {
     return NextResponse.json({ error: "Choose an image file to upload." }, { status: 400 });
   }
-  if (file.size < 1 || file.size > MAX_UPLOAD_BYTES) {
-    return NextResponse.json({ error: "Images must be 4 MB or smaller." }, { status: 413 });
-  }
-
-  const extension = imageTypes.get(file.type);
+  const extension = imageTypes.get(file.type) ?? fileTypes.get(file.type);
   if (!extension) {
     return NextResponse.json(
-      { error: "Use a JPG, PNG, WebP, or GIF image." },
+      { error: "Use a JPG, PNG, WebP, GIF image, or PDF document." },
       { status: 415 },
+    );
+  }
+  const isImage = imageTypes.has(file.type);
+  const maxBytes = isImage ? MAX_IMAGE_BYTES : MAX_DOCUMENT_BYTES;
+  if (file.size < 1 || file.size > maxBytes) {
+    return NextResponse.json(
+      { error: isImage ? "Images must be 4 MB or smaller." : "PDF documents must be 10 MB or smaller." },
+      { status: 413 },
     );
   }
 
   const key = `portfolio/${randomUUID()}.${extension}`;
-  const client = new S3Client({
-    region,
-    credentials: { accessKeyId, secretAccessKey },
-  });
 
   try {
-    await client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: key,
-        Body: Buffer.from(await file.arrayBuffer()),
-        ContentType: file.type,
-        CacheControl: "public, max-age=31536000, immutable",
-      }),
-    );
+    await uploadObject({
+      key,
+      body: Buffer.from(await file.arrayBuffer()),
+      contentType: file.type,
+      cacheControl: "public, max-age=31536000, immutable",
+    });
   } catch (error) {
-    console.error("S3 upload failed:", error);
-    return NextResponse.json({ error: "The image could not be uploaded to S3." }, { status: 502 });
+    console.error("Neon object storage upload failed:", error);
+    return NextResponse.json({ error: "The file could not be uploaded to Neon object storage." }, { status: 502 });
   }
 
-  const baseUrl =
-    process.env.AWS_S3_PUBLIC_URL?.replace(/\/+$/, "") ||
-    `https://${bucket}.s3.${region}.amazonaws.com`;
-  const publicUrl = `${baseUrl}/${key.split("/").map(encodeURIComponent).join("/")}`;
-
-  return NextResponse.json({ url: publicUrl });
+  return NextResponse.json({ url: createObjectReference(key) });
 }

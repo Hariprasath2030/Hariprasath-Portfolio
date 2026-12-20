@@ -1,21 +1,19 @@
+import "dotenv/config";
+
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import nextEnv from "@next/env";
-import { createClient } from "@supabase/supabase-js";
+import { neon } from "@neondatabase/serverless";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const { loadEnvConfig } = nextEnv;
-loadEnvConfig(projectRoot);
-
 const requiredEnv = [
-  "SUPABASE_URL",
-  "SUPABASE_SERVICE_ROLE_KEY",
-  "AWS_REGION",
-  "AWS_S3_BUCKET",
-  "AWS_ACCESS_KEY_ID",
-  "AWS_SECRET_ACCESS_KEY",
+  "DATABASE_URL",
+  "NEON_STORAGE_ENDPOINT",
+  "NEON_STORAGE_BUCKET",
+  "NEON_STORAGE_REGION",
+  "NEON_STORAGE_ACCESS_KEY_ID",
+  "NEON_STORAGE_SECRET_ACCESS_KEY",
 ];
 const missingEnv = requiredEnv.filter((key) => !process.env[key]);
 
@@ -25,20 +23,22 @@ if (missingEnv.length) {
 }
 
 const source = JSON.parse(
-  await readFile(path.join(projectRoot, "supabase/seed-content.json"), "utf8"),
+  await readFile(path.join(projectRoot, "neon/seed-content.json"), "utf8"),
 );
 const assetFiles = source._assetFiles ?? {};
 delete source._assetFiles;
 
-const bucket = process.env.AWS_S3_BUCKET;
-const region = process.env.AWS_REGION;
-const s3 = new S3Client({
-  region,
+const bucket = process.env.NEON_STORAGE_BUCKET;
+const storage = new S3Client({
+  endpoint: process.env.NEON_STORAGE_ENDPOINT,
+  region: process.env.NEON_STORAGE_REGION,
+  forcePathStyle: true,
   credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+    accessKeyId: process.env.NEON_STORAGE_ACCESS_KEY_ID,
+    secretAccessKey: process.env.NEON_STORAGE_SECRET_ACCESS_KEY,
   },
 });
+const sql = neon(process.env.DATABASE_URL);
 
 function setAtPath(object, pathString, value) {
   const pathParts = pathString.split(".");
@@ -56,11 +56,8 @@ function setAtPath(object, pathString, value) {
   else current[last] = value;
 }
 
-function publicUrlFor(key) {
-  const base =
-    process.env.AWS_S3_PUBLIC_URL?.replace(/\/+$/, "") ||
-    `https://${bucket}.s3.${region}.amazonaws.com`;
-  return `${base}/${key.split("/").map(encodeURIComponent).join("/")}`;
+function objectReference(key) {
+  return `neon-object://${key}`;
 }
 
 for (const [contentPath, relativeFile] of Object.entries(assetFiles)) {
@@ -78,14 +75,18 @@ for (const [contentPath, relativeFile] of Object.entries(assetFiles)) {
         ? "image/png"
         : extension === ".webp"
           ? "image/webp"
-          : null;
+          : extension === ".gif"
+            ? "image/gif"
+            : extension === ".pdf"
+              ? "application/pdf"
+              : null;
 
   if (!contentType) {
-    throw new Error(`Unsupported seed image format: ${relativeFile}`);
+    throw new Error(`Unsupported seed file format: ${relativeFile}`);
   }
 
   const key = `portfolio/initial/${path.basename(filePath)}`;
-  await s3.send(
+  await storage.send(
     new PutObjectCommand({
       Bucket: bucket,
       Key: key,
@@ -94,40 +95,26 @@ for (const [contentPath, relativeFile] of Object.entries(assetFiles)) {
       CacheControl: "public, max-age=31536000, immutable",
     }),
   );
-  setAtPath(source, contentPath, publicUrlFor(key));
-  console.log(`Uploaded ${path.basename(filePath)} to S3.`);
+  setAtPath(source, contentPath, objectReference(key));
+  console.log(`Uploaded ${path.basename(filePath)} to Neon object storage.`);
 }
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { autoRefreshToken: false, persistSession: false } },
-);
-
-const { data: existing, error: readError } = await supabase
-  .from("portfolio_content")
-  .select("id")
-  .eq("id", "primary")
-  .maybeSingle();
-
-if (readError) {
-  throw new Error(
-    `Could not access portfolio_content. Apply supabase/schema.sql first. ${readError.message}`,
-  );
-}
+const [existing] = await sql`
+  SELECT id
+  FROM public.portfolio_content
+  WHERE id = 'primary'
+  LIMIT 1
+`;
 
 if (existing) {
   console.log("Portfolio content already exists; left it unchanged.");
-  console.log("Seed images are in S3. Update image URLs from the admin dashboard if needed.");
+  console.log("Seed files are uploaded. Update image and document references from the admin dashboard if needed.");
   process.exit(0);
 }
 
-const { error: insertError } = await supabase
-  .from("portfolio_content")
-  .insert({ id: "primary", content: source });
+await sql`
+  INSERT INTO public.portfolio_content (id, content)
+  VALUES ('primary', ${JSON.stringify(source)}::jsonb)
+`;
 
-if (insertError) {
-  throw new Error(`Could not seed portfolio content: ${insertError.message}`);
-}
-
-console.log("Portfolio content seeded in Supabase.");
+console.log("Portfolio content seeded in Neon.");
